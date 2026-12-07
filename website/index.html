@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pa">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>AONE Refrigeration | AC & Fridge Service</title>
+<style>
+:root{--bg:#0b1220;--panel:#131f32;--muted:#a9b7ca;--text:#f5f7fb;--accent:#35c6a0;--line:#26364d}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#14243a);color:var(--text);font:16px system-ui,Arial,sans-serif}
+header{padding:22px max(5vw,18px);display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);gap:12px;flex-wrap:wrap}
+.logo{font-size:22px;font-weight:800;letter-spacing:1px}.logo span{color:var(--accent)}header a,.btn{background:var(--accent);color:#062018;padding:11px 16px;border-radius:10px;text-decoration:none;font-weight:750;border:0;cursor:pointer}
+.hero{padding:55px max(5vw,18px) 35px;max-width:1100px;margin:auto}.tag{color:var(--accent);font-weight:700}.hero h1{font-size:clamp(32px,6vw,58px);line-height:1.08;margin:12px 0}.hero p{color:var(--muted);max-width:650px;line-height:1.7}
+.wrap{max-width:1100px;margin:0 auto;padding:15px max(5vw,18px) 60px;display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 15px 40px #0003}.card h2{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:6px;margin:10px 0}.field.full{grid-column:1/-1}label{font-size:14px;color:var(--muted)}
+input,select,textarea{width:100%;background:#0c1728;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:12px;font:inherit}textarea{min-height:85px;resize:vertical}
+button{font:inherit}.btn{width:100%;margin-top:10px}.small{font-size:13px;color:var(--muted);line-height:1.6}.result{margin-top:14px;padding:12px;border-radius:10px;background:#0c1728;white-space:pre-wrap;overflow-wrap:anywhere}
+.services{display:grid;grid-template-columns:1fr 1fr;gap:10px}.service{background:#0c1728;border:1px solid var(--line);padding:14px;border-radius:12px}.service b{display:block;margin-bottom:5px}.service span{font-size:13px;color:var(--muted)}
+footer{text-align:center;color:var(--muted);padding:25px;border-top:1px solid var(--line)}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.hero{padding-top:38px}}
+</style></head>
+<body>
+<header><div class="logo">AONE <span>REFRIGERATION</span></div><a href="#booking">ਬੁਕਿੰਗ ਕਰੋ</a></header>
+<section class="hero"><div class="tag">ਭਰੋਸੇਯੋਗ ਘਰੇਲੂ ਅਤੇ ਕਮਰਸ਼ੀਅਲ ਸਰਵਿਸ</div><h1>AC ਅਤੇ Fridge ਦੀ<br>ਮੁਰੰਮਤ ਹੁਣ ਆਸਾਨ</h1><p>AC Repair • Fridge Repair • Commercial AC • Installation<br>Mohla Pndori, Sultanpur Lodhi ਅਤੇ ਆਲੇ-ਦੁਆਲੇ ਦੇ ਇਲਾਕਿਆਂ ਵਿੱਚ ਸਰਵਿਸ।</p></section>
+<main class="wrap">
+<section class="card" id="booking"><h2>🛠️ ਸਰਵਿਸ ਬੁਕਿੰਗ</h2><form id="bookForm"><div class="grid">
+<div class="field"><label>ਤੁਹਾਡਾ ਨਾਮ *</label><input name="name" required placeholder="ਨਾਮ"></div>
+<div class="field"><label>ਮੋਬਾਈਲ ਨੰਬਰ *</label><input name="phone" required inputmode="tel" placeholder="ਮੋਬਾਈਲ ਨੰਬਰ"></div>
+<div class="field full"><label>ਪੂਰਾ ਪਤਾ *</label><input name="address" required placeholder="ਪਿੰਡ / ਸ਼ਹਿਰ, ਲੈਂਡਮਾਰਕ"></div>
+<div class="field"><label>ਸਰਵਿਸ ਚੁਣੋ *</label><select name="service" required><option value="">ਚੁਣੋ</option><option>AC Repair</option><option>Fridge Repair</option><option>Commercial AC</option><option>Installation</option></select></div>
+<div class="field"><label>ਭੁਗਤਾਨ ਤਰੀਕਾ</label><select name="payment"><option>Cash</option><option>UPI</option></select></div>
+<div class="field full"><label>ਸਮੱਸਿਆ ਬਾਰੇ ਦੱਸੋ</label><textarea name="details" placeholder="ਮਸ਼ੀਨ ਵਿੱਚ ਕੀ ਸਮੱਸਿਆ ਹੈ?"></textarea></div>
+</div><button class="btn" type="submit">ਬੁਕਿੰਗ ਭੇਜੋ</button></form><div id="bookingResult" class="result" hidden></div></section>
+<aside>
+<section class="card"><h2>📍 ਸਾਡੀਆਂ ਸਰਵਿਸਾਂ</h2><div class="services">
+<div class="service"><b>❄️ AC Repair</b><span>AC ਜਾਂਚ ਅਤੇ ਮੁਰੰਮਤ</span></div><div class="service"><b>🧊 Fridge Repair</b><span>ਘਰੇਲੂ ਫ੍ਰਿਜ ਸਰਵਿਸ</span></div><div class="service"><b>🏢 Commercial AC</b><span>ਕਮਰਸ਼ੀਅਲ AC ਕੰਮ</span></div><div class="service"><b>🔧 Installation</b><span>ਨਵੀਂ ਮਸ਼ੀਨ ਇੰਸਟਾਲੇਸ਼ਨ</span></div></div><p class="small">ਸਰਵਿਸ ਇਲਾਕਾ: Mohla Pndori ਤੋਂ ਲਗਭਗ 25 km। ਬੁਕਿੰਗ ਦੀ ਪੁਸ਼ਟੀ ਫੋਨ ਰਾਹੀਂ ਕੀਤੀ ਜਾਵੇਗੀ।</p></section>
+<section class="card" style="margin-top:18px"><h2>🔎 Complaint Track ਕਰੋ</h2><div class="field"><label>Complaint ID</label><input id="trackId" placeholder="AONE-XXXXXXXX"></div><button class="btn" id="trackBtn">ਸਟੇਟਸ ਵੇਖੋ</button><div id="trackResult" class="result" hidden></div></section>
+</aside></main><footer>AONE Refrigeration · Mohla Pndori, Sultanpur Lodhi, Punjab</footer>
+<script>
+const form=document.getElementById('bookForm'), out=document.getElementById('bookingResult');
+form.addEventListener('submit',async e=>{e.preventDefault();out.hidden=false;out.textContent='ਬੁਕਿੰਗ ਭੇਜੀ ਜਾ ਰਹੀ ਹੈ...';const data=Object.fromEntries(new FormData(form).entries());try{const r=await fetch('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(j.error||'ਕੋਈ ਗਲਤੀ ਆਈ');out.textContent=j.message+'\nਤੁਹਾਡੀ Complaint ID: '+j.complaint_id+'\nਇਸ ID ਨੂੰ ਸੰਭਾਲ ਕੇ ਰੱਖੋ।';form.reset()}catch(err){out.textContent='ਬੁਕਿੰਗ ਸਰਵਰ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਜਦੋਂ ਵੈੱਬਸਾਈਟ ਸਰਵਰ ਤੇ ਚੱਲੇਗੀ ਤਾਂ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ। '+err.message}});
+document.getElementById('trackBtn').addEventListener('click',async()=>{const id=document.getElementById('trackId').value.trim(),box=document.getElementById('trackResult');box.hidden=false;if(!id){box.textContent='Complaint ID ਭਰੋ।';return}try{const r=await fetch('/api/track/'+encodeURIComponent(id));const j=await r.json();if(!r.ok)throw Error(j.error);box.textContent='ID: '+j.complaint_id+'\nਸਰਵਿਸ: '+j.service+'\nਸਟੇਟਸ: '+j.status+'\nTechnician: '+(j.technician||'ਹਾਲੇ assign ਨਹੀਂ ਹੋਇਆ')}catch(e){box.textContent=e.message}});
+</script></body></html>

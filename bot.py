@@ -1,95 +1,121 @@
-import os, sqlite3
+import os
+import requests
 from dotenv import load_dotenv
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
 load_dotenv()
 TOKEN = "".join(os.getenv("TELEGRAM_BOT_TOKEN", "").split())
-ADMIN_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")
-DB = os.path.join(os.path.dirname(__file__), "aone.db")
+API_BASE = os.getenv("AONE_API_URL", "https://aone-refrigeration.onrender.com").rstrip("/")
+BOT_SECRET = os.getenv("BOT_API_SECRET", "")
+ADMIN_IDS = {
+    x.strip() for x in (
+        os.getenv("TELEGRAM_ADMIN_CHAT_IDS", "") or os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")
+    ).split(",") if x.strip()
+}
+VALID_STATUSES = ("Received", "Assigned", "In Progress", "Completed", "Cancelled")
 
-def init_db():
-    with sqlite3.connect(DB) as c:
-        c.execute("""CREATE TABLE IF NOT EXISTS bookings(
-          id INTEGER PRIMARY KEY AUTOINCREMENT, complaint_id TEXT UNIQUE,
-          name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL,
-          service TEXT NOT NULL, details TEXT, payment TEXT,
-          technician TEXT, status TEXT DEFAULT 'Received',
-          created_at TEXT NOT NULL)""")
+def api(method, path, **kwargs):
+    if not BOT_SECRET:
+        raise RuntimeError("BOT_API_SECRET GitHub Secret ਵਿੱਚ ਸੈੱਟ ਨਹੀਂ ਹੈ।")
+    response = requests.request(
+        method, API_BASE + path,
+        headers={"X-AONE-BOT-SECRET": BOT_SECRET},
+        timeout=20, **kwargs
+    )
+    data = response.json()
+    if not response.ok:
+        raise RuntimeError(data.get("error", "ਸਰਵਰ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋਇਆ।"))
+    return data
 
-def is_admin(update):
-    return ADMIN_ID and str(update.effective_chat.id) == str(ADMIN_ID)
+def is_admin(update: Update) -> bool:
+    return bool(update.effective_chat and str(update.effective_chat.id) in ADMIN_IDS)
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! AONE Refrigeration Bot ਵਿੱਚ ਤੁਹਾਡਾ ਸਵਾਗਤ ਹੈ।\n"
-        "/help - ਕਮਾਂਡਾਂ ਵੇਖੋ\n"
-        "ਬੁਕਿੰਗ ਵੈੱਬਸਾਈਟ ਰਾਹੀਂ ਦਰਜ ਕਰੋ।"
+        "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! AONE REFRIGERATION ਵਿੱਚ ਸਵਾਗਤ ਹੈ।\n\n"
+        "ਆਪਣੀ Complaint ਦਾ ਸਟੇਟਸ ਵੇਖਣ ਲਈ:\n"
+        "/track AONE-XXXXXXXX\n\n"
+        "ਨਵੀਂ Booking ਲਈ ਵੈੱਬਸਾਈਟ ਖੋਲ੍ਹੋ:\n"
+        "https://aone-refrigeration.onrender.com"
     )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(
-        "/start - ਸ਼ੁਰੂ ਕਰੋ\n"
-        "/track AONE-XXXXXXXX - Complaint status\n"
-        "Admin: /latest, /status ID STATUS, /assign ID TECHNICIAN"
+    msg = (
+        "ਗਾਹਕ ਕਮਾਂਡ:\n/track AONE-XXXXXXXX - Complaint ਸਟੇਟਸ\n\n"
+        "ਸਿਰਫ਼ ਮਨਜ਼ੂਰਸ਼ੁਦਾ Admin IDs ਲਈ:\n"
+        "/latest - ਨਵੀਆਂ 10 Complaints\n"
+        "/status ID STATUS - ਸਟੇਟਸ ਬਦਲੋ\n"
+        "/assign ID TECHNICIAN - Technician ਲਗਾਓ"
     )
+    await update.message.reply_text(msg)
 
 async def track(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
         await update.message.reply_text("ਵਰਤੋਂ: /track AONE-XXXXXXXX")
         return
-    cid = context.args[0].upper()
-    with sqlite3.connect(DB) as c:
-        c.row_factory = sqlite3.Row
-        row = c.execute("SELECT complaint_id,service,status,technician FROM bookings WHERE complaint_id=?", (cid,)).fetchone()
-    if not row:
-        await update.message.reply_text("ਇਹ Complaint ID ਨਹੀਂ ਮਿਲੀ।")
-        return
-    await update.message.reply_text(
-        f"ID: {row['complaint_id']}\nਸਰਵਿਸ: {row['service']}\n"
-        f"ਸਟੇਟਸ: {row['status']}\nTechnician: {row['technician'] or 'Assign ਨਹੀਂ ਹੋਇਆ'}"
-    )
+    try:
+        d = api("GET", "/api/bot/track/" + context.args[0].upper())
+        await update.message.reply_text(
+            f"Complaint ID: {d['complaint_id']}\nਸਰਵਿਸ: {d['service']}\n"
+            f"ਸਟੇਟਸ: {d['status']}\nTechnician: {d.get('technician') or 'ਹਾਲੇ ਨਹੀਂ ਲੱਗਿਆ'}"
+        )
+    except Exception as e:
+        await update.message.reply_text(str(e))
 
 async def latest(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ Admin ਲਈ ਹੈ।")
+        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ ਪਾਰਟਨਰ Admin ਲਈ ਹੈ।")
         return
-    with sqlite3.connect(DB) as c:
-        c.row_factory = sqlite3.Row
-        rows = c.execute("SELECT complaint_id,name,phone,service,status FROM bookings ORDER BY id DESC LIMIT 10").fetchall()
-    if not rows:
-        await update.message.reply_text("ਹਾਲੇ ਕੋਈ ਬੁਕਿੰਗ ਨਹੀਂ।")
-        return
-    lines = [f"{r['complaint_id']} | {r['name']} | {r['phone']} | {r['service']} | {r['status']}" for r in rows]
-    await update.message.reply_text("\n".join(lines))
+    try:
+        rows = api("GET", "/api/bot/latest").get("bookings", [])
+        if not rows:
+            await update.message.reply_text("ਹਾਲੇ ਕੋਈ Booking ਨਹੀਂ।")
+            return
+        lines = [
+            f"{r['complaint_id']} | {r['name']} | {r['phone']} | {r['service']} | {r['status']}"
+            for r in rows
+        ]
+        await update.message.reply_text("\n".join(lines))
+    except Exception as e:
+        await update.message.reply_text(str(e))
 
 async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ Admin ਲਈ ਹੈ।")
+        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ ਪਾਰਟਨਰ Admin ਲਈ ਹੈ।")
         return
     if len(context.args) < 2:
         await update.message.reply_text("ਵਰਤੋਂ: /status AONE-XXXXXXXX In Progress")
         return
     cid, new_status = context.args[0].upper(), " ".join(context.args[1:])
-    with sqlite3.connect(DB) as c:
-        cur = c.execute("UPDATE bookings SET status=? WHERE complaint_id=?", (new_status, cid))
-    await update.message.reply_text("ਸਟੇਟਸ ਅੱਪਡੇਟ ਹੋ ਗਿਆ।" if cur.rowcount else "Complaint ID ਨਹੀਂ ਮਿਲੀ।")
+    if new_status not in VALID_STATUSES:
+        await update.message.reply_text("ਸਟੇਟਸ: " + ", ".join(VALID_STATUSES))
+        return
+    try:
+        api("POST", "/api/bot/status", json={"complaint_id": cid, "status": new_status})
+        await update.message.reply_text("Complaint ਦਾ ਸਟੇਟਸ ਅੱਪਡੇਟ ਹੋ ਗਿਆ।")
+    except Exception as e:
+        await update.message.reply_text(str(e))
 
 async def assign(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
-        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ Admin ਲਈ ਹੈ।")
+        await update.message.reply_text("ਇਹ ਕਮਾਂਡ ਸਿਰਫ਼ ਪਾਰਟਨਰ Admin ਲਈ ਹੈ।")
         return
     if len(context.args) < 2:
         await update.message.reply_text("ਵਰਤੋਂ: /assign AONE-XXXXXXXX TechnicianName")
         return
     cid, tech = context.args[0].upper(), " ".join(context.args[1:])
-    with sqlite3.connect(DB) as c:
-        cur = c.execute("UPDATE bookings SET technician=? WHERE complaint_id=?", (tech, cid))
-    await update.message.reply_text("Technician assign ਹੋ ਗਿਆ।" if cur.rowcount else "Complaint ID ਨਹੀਂ ਮਿਲੀ।")
+    try:
+        api("POST", "/api/bot/assign", json={"complaint_id": cid, "technician": tech})
+        await update.message.reply_text("Technician assign ਹੋ ਗਿਆ।")
+    except Exception as e:
+        await update.message.reply_text(str(e))
 
 def main():
     if not TOKEN:
-        raise SystemExit("TELEGRAM_BOT_TOKEN .env ਵਿੱਚ ਭਰੋ।")
+        raise SystemExit("TELEGRAM_BOT_TOKEN GitHub Secret ਵਿੱਚ ਸੈੱਟ ਕਰੋ।")
+    if not BOT_SECRET:
+        raise SystemExit("BOT_API_SECRET GitHub Secret ਵਿੱਚ ਸੈੱਟ ਕਰੋ।")
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))

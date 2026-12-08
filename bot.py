@@ -1,8 +1,8 @@
 import os
 import requests
 from dotenv import load_dotenv
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
 
 load_dotenv()
 TOKEN = "".join(os.getenv("TELEGRAM_BOT_TOKEN", "").split())
@@ -31,14 +31,40 @@ def api(method, path, **kwargs):
 def is_admin(update: Update) -> bool:
     return bool(update.effective_chat and str(update.effective_chat.id) in ADMIN_IDS)
 
+def customer_menu():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🛠️ ਨਵੀਂ Complaint", url="https://aone-refrigeration.onrender.com/")],
+        [InlineKeyboardButton("🔎 Complaint Status", callback_data="track_help")],
+        [InlineKeyboardButton("📞 Technician ਨਾਲ ਸੰਪਰਕ", callback_data="technician_contact")],
+    ])
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(
-        "ਸਤ ਸ੍ਰੀ ਅਕਾਲ! AONE REFRIGERATION ਵਿੱਚ ਸਵਾਗਤ ਹੈ।\n\n"
-        "ਆਪਣੀ Complaint ਦਾ ਸਟੇਟਸ ਵੇਖਣ ਲਈ:\n"
-        "/track AONE-XXXXXXXX\n\n"
-        "ਨਵੀਂ Booking ਲਈ ਵੈੱਬਸਾਈਟ ਖੋਲ੍ਹੋ:\n"
-        "https://aone-refrigeration.onrender.com"
+        "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! AONE REFRIGERATION ਵਿੱਚ ਤੁਹਾਡਾ ਸਵਾਗਤ ਹੈ।\n\n"
+        "ਹੇਠਾਂ ਆਪਣੀ ਲੋੜ ਚੁਣੋ:",
+        reply_markup=customer_menu()
     )
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if query.data == "technician_contact":
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📲 Sukhchain Singh — WhatsApp", url="https://wa.me/919803234408")],
+            [InlineKeyboardButton("📲 Hardev Singh — WhatsApp", url="https://wa.me/919592925766")],
+        ])
+        await query.message.reply_text(
+            "AONE REFRIGERATION ਨਾਲ ਸੰਪਰਕ ਕਰੋ:\n\n"
+            "Sukhchain Singh: 9803234408\n"
+            "Hardev Singh: 9592925766\n\n"
+            "WhatsApp ਉੱਤੇ ਗੱਲ ਕਰਨ ਲਈ ਹੇਠਾਂ ਆਪਣਾ ਸੰਪਰਕ ਚੁਣੋ।",
+            reply_markup=keyboard
+        )
+    elif query.data == "track_help":
+        await query.message.reply_text(
+            "ਆਪਣੀ Complaint ਦਾ Status ਵੇਖਣ ਲਈ ਇਹ ਕਮਾਂਡ ਭੇਜੋ:\n"
+            "/track AONE-XXXXXXXX"
+        )
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = (
@@ -48,7 +74,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/status ID STATUS - ਸਟੇਟਸ ਬਦਲੋ\n"
         "/assign ID TECHNICIAN - Technician ਲਗਾਓ"
     )
-    await update.message.reply_text(msg)
+    await update.message.reply_text(msg, reply_markup=customer_menu())
 
 async def track(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
@@ -119,6 +145,7 @@ def main():
     app = Application.builder().token(TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CallbackQueryHandler(menu_callback))
     app.add_handler(CommandHandler("track", track))
     app.add_handler(CommandHandler("latest", latest))
     app.add_handler(CommandHandler("status", status))

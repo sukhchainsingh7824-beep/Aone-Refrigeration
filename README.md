@@ -21,3 +21,13 @@ Punjabi-first customer booking website and Telegram service bot for AONE Refrige
 4. Open `http://127.0.0.1:5000`
 
 Do not commit your real Telegram bot token or admin secrets. This starter is not yet deployed or production-hardened.
+## Private partner admin
+- Open `/admin` after hosting to use the private partner dashboard.
+- Set a strong `ADMIN_PASSWORD` and a long random `FLASK_SECRET_KEY` in the hosting provider's environment/secrets settings before making the site public.
+- The customer website does not expose partner income, expenses, bike trips, or settlements. Those are only available after admin login.
+- Partner records currently use the labels `Partner 1` and `Partner 2`; change these labels in the admin interface/code when the partners' display names are decided.
+- Profit share defaults to 50/50. Set `PARTNER_1_SHARE` to another percentage if the agreed split differs; Partner 2 receives the remainder.
+- Work-bike fuel defaults: petrol ₹106/L, mileage 50 km/L (₹2.12/km). Configure `PETROL_PRICE` and `BIKE_MILEAGE` if they change.
+- Start GPS trip tracking only for business journeys. Keep the admin page open during the trip; browser GPS sampling can pause when the phone sleeps or the page is closed, so recorded distance may be incomplete. Confirm fuel entries before using them for final accounts.
+- Each income entry is credited to the partner who received it; each expense entry is assigned to the partner who personally paid it. This is needed for correct settlement calculations.
+- SQLite is suitable for initial testing only. For reliable multi-user live use, configure persistent database storage/backups and HTTPS on the hosting provider.

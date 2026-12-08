@@ -143,7 +143,7 @@ def admin_summary():
       fuel_price=FUEL_PRICE, mileage=BIKE_MILEAGE, per_km=round(FUEL_PRICE/BIKE_MILEAGE,2),
       complaints=[dict(x) for x in complaints], ledger=[dict(x) for x in ledger],
       trips=[dict(x) for x in trip_history], active_trips=[dict(x) for x in active],
-      shares={"Partner 1":SHARE_1,"Partner 2":SHARE_2})
+      shares={PARTNER_1:SHARE_1,PARTNER_2:SHARE_2})
 
 @app.post("/api/admin/ledger")
 @admin_required
@@ -184,7 +184,7 @@ def delete_trip(trip_id):
 def trip_start():
     d = request.get_json(silent=True) or {}
     partner = str(d.get("partner",""))
-    if partner not in ("Partner 1","Partner 2"): return jsonify(error="ਪਾਰਟਨਰ ਚੁਣੋ।"),400
+    if partner not in PARTNERS: return jsonify(error="ਪਾਰਟਨਰ ਚੁਣੋ।"),400
     with db() as c:
         active = c.execute("SELECT id FROM trips WHERE partner=? AND status='active'",(partner,)).fetchone()
         if active: return jsonify(error="ਇਸ ਪਾਰਟਨਰ ਦੀ ਇੱਕ ਯਾਤਰਾ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਹੀ ਹੈ।"),409

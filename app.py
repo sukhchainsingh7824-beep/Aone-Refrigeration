@@ -16,6 +16,9 @@ FUEL_PRICE = float(os.getenv("PETROL_PRICE", "106"))
 BIKE_MILEAGE = float(os.getenv("BIKE_MILEAGE", "50"))
 SHARE_1 = float(os.getenv("PARTNER_1_SHARE", "50"))
 SHARE_2 = 100.0 - SHARE_1
+PARTNER_1 = "Sukhchain Singh"
+PARTNER_2 = "Hardev Singh"
+PARTNERS = (PARTNER_1, PARTNER_2)
 
 def db():
     c = sqlite3.connect(DB)
@@ -84,13 +87,18 @@ def track(complaint_id):
 @app.post("/api/admin/login")
 def admin_login():
     d = request.get_json(silent=True) or {}
-    password = os.getenv("ADMIN_PASSWORD", "")
-    if not password:
-        return jsonify(error="ਸਰਵਰ ਤੇ ADMIN_PASSWORD ਸੈੱਟ ਨਹੀਂ ਕੀਤਾ ਗਿਆ।"), 503
-    if str(d.get("password", "")) != password:
+    partner = str(d.get("partner", ""))
+    password = str(d.get("password", ""))
+    env_key = {"Sukhchain Singh": "SUKHCHAIN_PASSWORD", "Hardev Singh": "HARDEV_PASSWORD"}.get(partner)
+    expected = os.getenv(env_key, "") if env_key else ""
+    if not expected:
+        return jsonify(error="ਇਸ ਪਾਰਟਨਰ ਦਾ ਪਾਸਵਰਡ Render Environment ਵਿੱਚ ਸੈੱਟ ਨਹੀਂ ਹੈ।"), 503
+    if password != expected:
         return jsonify(error="ਪਾਸਵਰਡ ਗਲਤ ਹੈ।"), 401
+    session.clear()
     session["admin_ok"] = True
-    return jsonify(ok=True)
+    session["partner"] = partner
+    return jsonify(ok=True, partner=partner)
 
 @app.post("/api/admin/logout")
 @admin_required
@@ -106,8 +114,8 @@ def admin_summary():
         trips = c.execute("SELECT partner, SUM(fuel_cost) fuel, SUM(distance_km) km FROM trips WHERE status='done' GROUP BY partner").fetchall()
         complaints = c.execute("SELECT complaint_id,name,phone,address,service,details,technician,status,created_at FROM bookings ORDER BY id DESC LIMIT 100").fetchall()
         active = c.execute("SELECT id,partner,started_at FROM trips WHERE status='active'").fetchall()
-    receipts = {"Partner 1":0.0,"Partner 2":0.0}
-    expenses = {"Partner 1":0.0,"Partner 2":0.0}
+    receipts = {PARTNER_1:0.0,PARTNER_2:0.0}
+    expenses = {PARTNER_1:0.0,PARTNER_2:0.0}
     for r in rows:
         target = receipts if r["kind"] == "income" else expenses
         target[r["partner"]] = float(r["total"] or 0)
@@ -117,8 +125,8 @@ def admin_summary():
     total_expense = sum(expenses.values())
     profit = total_income - total_expense
     target1 = profit * SHARE_1 / 100.0
-    net1 = receipts["Partner 1"] - expenses["Partner 1"]
-    net2 = receipts["Partner 2"] - expenses["Partner 2"]
+    net1 = receipts[PARTNER_1] - expenses[PARTNER_1]
+    net2 = receipts[PARTNER_2] - expenses[PARTNER_2]
     # Positive means Partner 1 should receive; negative means Partner 1 should pay Partner 2.
     settle1 = target1 - net1
     with db() as c:
@@ -127,8 +135,9 @@ def admin_summary():
     return jsonify(
       income=round(total_income,2), expenses=round(total_expense,2), profit=round(profit,2),
       partner1_share=round(target1,2), partner2_share=round(profit-target1,2),
-      partner1_received=round(receipts["Partner 1"],2), partner2_received=round(receipts["Partner 2"],2),
-      partner1_paid_expenses=round(expenses["Partner 1"],2), partner2_paid_expenses=round(expenses["Partner 2"],2),
+      partner1_name=PARTNER_1, partner2_name=PARTNER_2,
+      partner1_received=round(receipts[PARTNER_1],2), partner2_received=round(receipts[PARTNER_2],2),
+      partner1_paid_expenses=round(expenses[PARTNER_1],2), partner2_paid_expenses=round(expenses[PARTNER_2],2),
       settlement_partner1=round(settle1,2),
       settlement_text=("Partner 2 → Partner 1" if settle1 > 0.005 else ("Partner 1 → Partner 2" if settle1 < -0.005 else "ਹਿਸਾਬ ਬਰਾਬਰ ਹੈ")),
       fuel_price=FUEL_PRICE, mileage=BIKE_MILEAGE, per_km=round(FUEL_PRICE/BIKE_MILEAGE,2),
@@ -145,12 +154,30 @@ def add_ledger():
     category = str(d.get("category","")).strip()
     try: amount = round(float(d.get("amount",0)),2)
     except (TypeError,ValueError): amount = 0
-    if kind not in ("income","expense") or partner not in ("Partner 1","Partner 2") or amount <= 0 or not category:
+    if kind not in ("income","expense") or partner not in PARTNERS or amount <= 0 or not category:
         return jsonify(error="ਕਮਾਈ/ਖਰਚਾ, ਪਾਰਟਨਰ ਅਤੇ ਰਕਮ ਠੀਕ ਭਰੋ।"),400
     with db() as c:
         c.execute("INSERT INTO ledger(kind,amount,partner,category,note,created_at) VALUES(?,?,?,?,?,?)",
           (kind,amount,partner,category,str(d.get("note","")).strip(),datetime.now().isoformat(timespec="minutes")))
     return jsonify(ok=True)
+
+@app.delete("/api/admin/ledger/<int:entry_id>")
+@admin_required
+def delete_ledger_entry(entry_id):
+    with db() as c:
+        cur = c.execute("DELETE FROM ledger WHERE id=?", (entry_id,))
+        if cur.rowcount == 0:
+            return jsonify(error="ਇਹ ਐਂਟਰੀ ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(ok=True, message="ਐਂਟਰੀ ਡਿਲੀਟ ਹੋ ਗਈ।")
+
+@app.delete("/api/admin/trip/<int:trip_id>")
+@admin_required
+def delete_trip(trip_id):
+    with db() as c:
+        cur = c.execute("DELETE FROM trips WHERE id=? AND status='done'", (trip_id,))
+        if cur.rowcount == 0:
+            return jsonify(error="ਪੂਰਾ ਹੋਇਆ ਸਫ਼ਰ ਨਹੀਂ ਮਿਲਿਆ।"), 404
+    return jsonify(ok=True, message="ਸਫ਼ਰ ਦੀ ਐਂਟਰੀ ਡਿਲੀਟ ਹੋ ਗਈ।")
 
 @app.post("/api/admin/trip/start")
 @admin_required

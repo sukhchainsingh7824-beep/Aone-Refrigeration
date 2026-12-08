@@ -1,12 +1,21 @@
 import os, sqlite3, uuid
 from datetime import datetime
-from flask import Flask, request, jsonify, send_from_directory
+from functools import wraps
+from flask import Flask, request, jsonify, send_from_directory, session
 from dotenv import load_dotenv
 
 load_dotenv()
+ROOT = os.path.dirname(__file__)
 app = Flask(__name__, static_folder="website", static_url_path="")
-app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "dev-only-change-me")
-DB = os.path.join(os.path.dirname(__file__), "aone.db")
+app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "change-this-before-deploying")
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE", "0") == "1"
+DB = os.path.join(ROOT, "aone.db")
+FUEL_PRICE = float(os.getenv("PETROL_PRICE", "106"))
+BIKE_MILEAGE = float(os.getenv("BIKE_MILEAGE", "50"))
+SHARE_1 = float(os.getenv("PARTNER_1_SHARE", "50"))
+SHARE_2 = 100.0 - SHARE_1
 
 def db():
     c = sqlite3.connect(DB)
@@ -19,12 +28,32 @@ def init_db():
           id INTEGER PRIMARY KEY AUTOINCREMENT, complaint_id TEXT UNIQUE,
           name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL,
           service TEXT NOT NULL, details TEXT, payment TEXT,
-          technician TEXT, status TEXT DEFAULT 'Received',
-          created_at TEXT NOT NULL)""")
+          technician TEXT, status TEXT DEFAULT 'Received', created_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS ledger(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL,
+          amount REAL NOT NULL, partner TEXT NOT NULL, category TEXT NOT NULL,
+          note TEXT, created_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS trips(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, partner TEXT NOT NULL,
+          start_lat REAL, start_lon REAL, end_lat REAL, end_lon REAL,
+          distance_km REAL, fuel_cost REAL, status TEXT NOT NULL,
+          started_at TEXT NOT NULL, ended_at TEXT)""")
+
+def admin_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        if not session.get("admin_ok"):
+            return jsonify(error="ਪਹਿਲਾਂ Admin Login ਕਰੋ।"), 401
+        return fn(*args, **kwargs)
+    return wrapped
 
 @app.get("/")
 def home():
     return send_from_directory("website", "index.html")
+
+@app.get("/admin")
+def admin_page():
+    return send_from_directory("website", "admin.html")
 
 @app.post("/api/bookings")
 def create_booking():
@@ -32,7 +61,7 @@ def create_booking():
     required = ["name", "phone", "address", "service"]
     if any(not str(d.get(k, "")).strip() for k in required):
         return jsonify(error="ਕਿਰਪਾ ਕਰਕੇ ਸਾਰੇ ਲਾਜ਼ਮੀ ਖਾਨੇ ਭਰੋ।"), 400
-    if len(str(d["phone"])) < 8:
+    if len(str(d["phone"]).strip()) < 8:
         return jsonify(error="ਫੋਨ ਨੰਬਰ ਠੀਕ ਭਰੋ।"), 400
     cid = "AONE-" + uuid.uuid4().hex[:8].upper()
     with db() as c:
@@ -52,10 +81,125 @@ def track(complaint_id):
         return jsonify(error="ਇਹ Complaint ID ਨਹੀਂ ਮਿਲੀ।"), 404
     return jsonify(dict(row))
 
+@app.post("/api/admin/login")
+def admin_login():
+    d = request.get_json(silent=True) or {}
+    password = os.getenv("ADMIN_PASSWORD", "")
+    if not password:
+        return jsonify(error="ਸਰਵਰ ਤੇ ADMIN_PASSWORD ਸੈੱਟ ਨਹੀਂ ਕੀਤਾ ਗਿਆ।"), 503
+    if str(d.get("password", "")) != password:
+        return jsonify(error="ਪਾਸਵਰਡ ਗਲਤ ਹੈ।"), 401
+    session["admin_ok"] = True
+    return jsonify(ok=True)
+
+@app.post("/api/admin/logout")
+@admin_required
+def admin_logout():
+    session.clear()
+    return jsonify(ok=True)
+
+@app.get("/api/admin/summary")
+@admin_required
+def admin_summary():
+    with db() as c:
+        rows = c.execute("SELECT kind, partner, SUM(amount) total FROM ledger GROUP BY kind,partner").fetchall()
+        trips = c.execute("SELECT partner, SUM(fuel_cost) fuel, SUM(distance_km) km FROM trips WHERE status='done' GROUP BY partner").fetchall()
+        complaints = c.execute("SELECT complaint_id,name,phone,address,service,details,technician,status,created_at FROM bookings ORDER BY id DESC LIMIT 100").fetchall()
+        active = c.execute("SELECT id,partner,started_at FROM trips WHERE status='active'").fetchall()
+    receipts = {"Partner 1":0.0,"Partner 2":0.0}
+    expenses = {"Partner 1":0.0,"Partner 2":0.0}
+    for r in rows:
+        target = receipts if r["kind"] == "income" else expenses
+        target[r["partner"]] = float(r["total"] or 0)
+    for r in trips:
+        expenses[r["partner"]] += float(r["fuel"] or 0)
+    total_income = sum(receipts.values())
+    total_expense = sum(expenses.values())
+    profit = total_income - total_expense
+    target1 = profit * SHARE_1 / 100.0
+    net1 = receipts["Partner 1"] - expenses["Partner 1"]
+    net2 = receipts["Partner 2"] - expenses["Partner 2"]
+    # Positive means Partner 1 should receive; negative means Partner 1 should pay Partner 2.
+    settle1 = target1 - net1
+    with db() as c:
+        ledger = c.execute("SELECT * FROM ledger ORDER BY id DESC LIMIT 100").fetchall()
+        trip_history = c.execute("SELECT * FROM trips ORDER BY id DESC LIMIT 50").fetchall()
+    return jsonify(
+      income=round(total_income,2), expenses=round(total_expense,2), profit=round(profit,2),
+      partner1_share=round(target1,2), partner2_share=round(profit-target1,2),
+      partner1_received=round(receipts["Partner 1"],2), partner2_received=round(receipts["Partner 2"],2),
+      partner1_paid_expenses=round(expenses["Partner 1"],2), partner2_paid_expenses=round(expenses["Partner 2"],2),
+      settlement_partner1=round(settle1,2),
+      settlement_text=("Partner 2 → Partner 1" if settle1 > 0.005 else ("Partner 1 → Partner 2" if settle1 < -0.005 else "ਹਿਸਾਬ ਬਰਾਬਰ ਹੈ")),
+      fuel_price=FUEL_PRICE, mileage=BIKE_MILEAGE, per_km=round(FUEL_PRICE/BIKE_MILEAGE,2),
+      complaints=[dict(x) for x in complaints], ledger=[dict(x) for x in ledger],
+      trips=[dict(x) for x in trip_history], active_trips=[dict(x) for x in active],
+      shares={"Partner 1":SHARE_1,"Partner 2":SHARE_2})
+
+@app.post("/api/admin/ledger")
+@admin_required
+def add_ledger():
+    d = request.get_json(silent=True) or {}
+    kind = str(d.get("kind",""))
+    partner = str(d.get("partner",""))
+    category = str(d.get("category","")).strip()
+    try: amount = round(float(d.get("amount",0)),2)
+    except (TypeError,ValueError): amount = 0
+    if kind not in ("income","expense") or partner not in ("Partner 1","Partner 2") or amount <= 0 or not category:
+        return jsonify(error="ਕਮਾਈ/ਖਰਚਾ, ਪਾਰਟਨਰ ਅਤੇ ਰਕਮ ਠੀਕ ਭਰੋ।"),400
+    with db() as c:
+        c.execute("INSERT INTO ledger(kind,amount,partner,category,note,created_at) VALUES(?,?,?,?,?,?)",
+          (kind,amount,partner,category,str(d.get("note","")).strip(),datetime.now().isoformat(timespec="minutes")))
+    return jsonify(ok=True)
+
+@app.post("/api/admin/trip/start")
+@admin_required
+def trip_start():
+    d = request.get_json(silent=True) or {}
+    partner = str(d.get("partner",""))
+    if partner not in ("Partner 1","Partner 2"): return jsonify(error="ਪਾਰਟਨਰ ਚੁਣੋ।"),400
+    with db() as c:
+        active = c.execute("SELECT id FROM trips WHERE partner=? AND status='active'",(partner,)).fetchone()
+        if active: return jsonify(error="ਇਸ ਪਾਰਟਨਰ ਦੀ ਇੱਕ ਯਾਤਰਾ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਹੀ ਹੈ।"),409
+        cur = c.execute("INSERT INTO trips(partner,start_lat,start_lon,status,started_at) VALUES(?,?,?,?,?)",
+          (partner,d.get("lat"),d.get("lon"),"active",datetime.now().isoformat(timespec="minutes")))
+        return jsonify(ok=True,trip_id=cur.lastrowid)
+
+@app.post("/api/admin/trip/stop")
+@admin_required
+def trip_stop():
+    d = request.get_json(silent=True) or {}
+    partner = str(d.get("partner",""))
+    try: distance = float(d.get("distance_km",0))
+    except (TypeError,ValueError): distance = 0
+    if partner not in ("Partner 1","Partner 2") or distance <= 0 or distance > 1000:
+        return jsonify(error="ਸਫ਼ਰ ਦੇ ਕਿਲੋਮੀਟਰ ਠੀਕ ਨਹੀਂ ਹਨ।"),400
+    cost = round(distance * FUEL_PRICE / BIKE_MILEAGE,2)
+    with db() as c:
+        row = c.execute("SELECT id FROM trips WHERE partner=? AND status='active' ORDER BY id DESC LIMIT 1",(partner,)).fetchone()
+        if not row: return jsonify(error="ਕੋਈ ਚੱਲਦੀ ਯਾਤਰਾ ਨਹੀਂ ਮਿਲੀ।"),404
+        c.execute("UPDATE trips SET end_lat=?,end_lon=?,distance_km=?,fuel_cost=?,status='done',ended_at=? WHERE id=?",
+          (d.get("lat"),d.get("lon"),distance,cost,datetime.now().isoformat(timespec="minutes"),row["id"]))
+    return jsonify(ok=True,distance_km=distance,fuel_cost=cost)
+
+@app.post("/api/admin/complaint/update")
+@admin_required
+def update_complaint():
+    d = request.get_json(silent=True) or {}
+    cid = str(d.get("complaint_id","")).upper()
+    status = str(d.get("status",""))
+    technician = str(d.get("technician","")).strip()
+    if status not in ("Received","Assigned","In Progress","Completed","Cancelled"):
+        return jsonify(error="ਸਟੇਟਸ ਠੀਕ ਨਹੀਂ।"),400
+    with db() as c:
+        cur = c.execute("UPDATE bookings SET status=?,technician=? WHERE complaint_id=?",(status,technician,cid))
+        if cur.rowcount == 0: return jsonify(error="ਕੰਪਲੇਂਟ ਨਹੀਂ ਮਿਲੀ।"),404
+    return jsonify(ok=True)
+
 @app.get("/api/health")
 def health():
     return jsonify(ok=True, app="AONE Refrigeration")
 
+init_db()
 if __name__ == "__main__":
-    init_db()
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", 5000)), debug=False)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT",5000)), debug=False)

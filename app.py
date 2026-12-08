@@ -223,6 +223,60 @@ def update_complaint():
         if cur.rowcount == 0: return jsonify(error="ਕੰਪਲੇਂਟ ਨਹੀਂ ਮਿਲੀ।"),404
     return jsonify(ok=True)
 
+def bot_api_required(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        expected = os.getenv("BOT_API_SECRET", "")
+        supplied = request.headers.get("X-AONE-BOT-SECRET", "")
+        if not expected or supplied != expected:
+            return jsonify(error="Unauthorized"), 401
+        return fn(*args, **kwargs)
+    return wrapped
+
+@app.get("/api/bot/track/<complaint_id>")
+@bot_api_required
+def bot_track(complaint_id):
+    with db() as c:
+        row = c.execute("SELECT complaint_id,service,status,technician,created_at FROM bookings WHERE complaint_id=?", (complaint_id.upper(),)).fetchone()
+    if not row:
+        return jsonify(error="ਇਹ Complaint ID ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(dict(row))
+
+@app.get("/api/bot/latest")
+@bot_api_required
+def bot_latest():
+    with db() as c:
+        rows = c.execute("SELECT complaint_id,name,phone,service,status FROM bookings ORDER BY id DESC LIMIT 10").fetchall()
+    return jsonify(bookings=[dict(r) for r in rows])
+
+@app.post("/api/bot/status")
+@bot_api_required
+def bot_update_status():
+    d = request.get_json(silent=True) or {}
+    cid = str(d.get("complaint_id", "")).upper()
+    status = str(d.get("status", ""))
+    if status not in ("Received", "Assigned", "In Progress", "Completed", "Cancelled"):
+        return jsonify(error="ਸਟੇਟਸ ਠੀਕ ਨਹੀਂ।"), 400
+    with db() as c:
+        cur = c.execute("UPDATE bookings SET status=? WHERE complaint_id=?", (status, cid))
+    if not cur.rowcount:
+        return jsonify(error="Complaint ID ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(ok=True)
+
+@app.post("/api/bot/assign")
+@bot_api_required
+def bot_assign():
+    d = request.get_json(silent=True) or {}
+    cid = str(d.get("complaint_id", "")).upper()
+    tech = str(d.get("technician", "")).strip()
+    if not tech:
+        return jsonify(error="Technician ਦਾ ਨਾਮ ਦਿਓ।"), 400
+    with db() as c:
+        cur = c.execute("UPDATE bookings SET technician=?, status='Assigned' WHERE complaint_id=?", (tech, cid))
+    if not cur.rowcount:
+        return jsonify(error="Complaint ID ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(ok=True)
+
 @app.get("/api/health")
 def health():
     return jsonify(ok=True, app="AONE Refrigeration")

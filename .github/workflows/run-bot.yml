@@ -23,4 +23,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
+          TELEGRAM_ADMIN_CHAT_IDS: ${{ secrets.TELEGRAM_ADMIN_CHAT_IDS }}
+          AONE_API_URL: ${{ secrets.AONE_API_URL }}
+          BOT_API_SECRET: ${{ secrets.BOT_API_SECRET }}
         run: python bot.py

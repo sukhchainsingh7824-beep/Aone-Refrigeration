@@ -8,6 +8,15 @@ TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 ADMIN_ID = os.getenv("TELEGRAM_ADMIN_CHAT_ID", "")
 DB = os.path.join(os.path.dirname(__file__), "aone.db")
 
+def init_db():
+    with sqlite3.connect(DB) as c:
+        c.execute("""CREATE TABLE IF NOT EXISTS bookings(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, complaint_id TEXT UNIQUE,
+          name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL,
+          service TEXT NOT NULL, details TEXT, payment TEXT,
+          technician TEXT, status TEXT DEFAULT 'Received',
+          created_at TEXT NOT NULL)""")
+
 def is_admin(update):
     return ADMIN_ID and str(update.effective_chat.id) == str(ADMIN_ID)
 

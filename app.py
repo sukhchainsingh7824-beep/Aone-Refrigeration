@@ -139,7 +139,7 @@ def admin_summary():
       partner1_received=round(receipts[PARTNER_1],2), partner2_received=round(receipts[PARTNER_2],2),
       partner1_paid_expenses=round(expenses[PARTNER_1],2), partner2_paid_expenses=round(expenses[PARTNER_2],2),
       settlement_partner1=round(settle1,2),
-      settlement_text=("Partner 2 → Partner 1" if settle1 > 0.005 else ("Partner 1 → Partner 2" if settle1 < -0.005 else "ਹਿਸਾਬ ਬਰਾਬਰ ਹੈ")),
+      settlement_text=(PARTNER_2 + " → " + PARTNER_1 if settle1 > 0.005 else (PARTNER_1 + " → " + PARTNER_2 if settle1 < -0.005 else "ਹਿਸਾਬ ਬਰਾਬਰ ਹੈ")),
       fuel_price=FUEL_PRICE, mileage=BIKE_MILEAGE, per_km=round(FUEL_PRICE/BIKE_MILEAGE,2),
       complaints=[dict(x) for x in complaints], ledger=[dict(x) for x in ledger],
       trips=[dict(x) for x in trip_history], active_trips=[dict(x) for x in active],

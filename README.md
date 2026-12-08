@@ -39,3 +39,10 @@ Do not commit your real Telegram bot token or admin secrets. This starter is not
 - A mistaken ledger entry can be deleted from Recent Transactions after a confirmation prompt. Completed trip records can also be deleted after confirmation.
 - The customer booking and complaint-tracking website is the public home page at `/`; partner accounting remains behind `/admin`.
 - No native Android app has been built yet; the mobile-friendly customer website can be opened from a phone browser and added to the home screen.
+
+## Telegram bot shared API setup
+- The Telegram bot now reads and updates complaints through the same deployed Flask API used by the customer website; it no longer reads a separate local SQLite file.
+- Set `BOT_API_SECRET` in Render Environment and add the exact same value as a GitHub Actions repository secret named `BOT_API_SECRET`.
+- Add GitHub Actions secret `AONE_API_URL` with value `https://aone-refrigeration.onrender.com`.
+- Keep `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ADMIN_CHAT_ID` as GitHub Actions secrets. For two partner Telegram accounts, set `TELEGRAM_ADMIN_CHAT_IDS` to their numeric chat IDs separated by a comma.
+- Run the GitHub Actions workflow manually to start polling. GitHub-hosted runs are time-limited; this is not yet a permanent 24/7 bot host.

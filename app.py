@@ -277,6 +277,71 @@ def bot_assign():
         return jsonify(error="Complaint ID ਨਹੀਂ ਮਿਲੀ।"), 404
     return jsonify(ok=True)
 
+
+GITHUB_REPOSITORY = os.getenv("GITHUB_REPOSITORY", "sukhchainsingh7824-beep/Aone-Refrigeration")
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "")
+
+def github_headers():
+    return {"Authorization": "Bearer " + GITHUB_TOKEN, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+
+@app.get("/api/gallery")
+def public_gallery():
+    import requests
+    url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/website/gallery"
+    r = requests.get(url, headers=github_headers() if GITHUB_TOKEN else {"Accept":"application/vnd.github+json"}, timeout=20)
+    if r.status_code == 404:
+        return jsonify(images=[])
+    if not r.ok:
+        return jsonify(error="Gallery ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।"), 502
+    images = []
+    for item in r.json():
+        if item.get("type") == "file" and item.get("name","").lower().endswith((".jpg",".jpeg",".png",".webp")):
+            images.append({"name":item["name"],"url":item.get("download_url")})
+    return jsonify(images=images)
+
+@app.post("/api/admin/gallery")
+@admin_required
+def upload_gallery_image():
+    import base64, requests
+    if not GITHUB_TOKEN:
+        return jsonify(error="Render Environment ਵਿੱਚ GITHUB_TOKEN ਸੈੱਟ ਕਰਨਾ ਬਾਕੀ ਹੈ।"), 503
+    f = request.files.get("photo")
+    if not f or not f.filename:
+        return jsonify(error="ਫੋਟੋ ਚੁਣੋ।"), 400
+    if f.mimetype not in ("image/jpeg","image/png","image/webp"):
+        return jsonify(error="ਸਿਰਫ਼ JPG, PNG ਜਾਂ WEBP ਫੋਟੋ ਅਪਲੋਡ ਕਰੋ।"), 400
+    data = f.read()
+    if len(data) > 5 * 1024 * 1024:
+        return jsonify(error="ਫੋਟੋ 5 MB ਤੋਂ ਛੋਟੀ ਹੋਣੀ ਚਾਹੀਦੀ ਹੈ।"), 400
+    ext = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[f.mimetype]
+    name = datetime.now().strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:6] + "." + ext
+    url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/website/gallery/{name}"
+    payload = {"message":"Add AONE gallery photo", "content":base64.b64encode(data).decode("ascii")}
+    r = requests.put(url, headers=github_headers(), json=payload, timeout=30)
+    if not r.ok:
+        return jsonify(error="GitHub ਵਿੱਚ ਫੋਟੋ ਸੇਵ ਨਹੀਂ ਹੋਈ। GITHUB_TOKEN ਦੀ Contents write permission ਚੈੱਕ ਕਰੋ।"), 502
+    return jsonify(ok=True, name=name, url=r.json().get("content",{}).get("download_url"))
+
+@app.delete("/api/admin/gallery/<path:filename>")
+@admin_required
+def delete_gallery_image(filename):
+    import requests
+    import os
+    name = os.path.basename(filename)
+    if name != filename or not name.lower().endswith((".jpg",".jpeg",".png",".webp")):
+        return jsonify(error="ਫੋਟੋ ਦਾ ਨਾਮ ਠੀਕ ਨਹੀਂ।"), 400
+    url = f"https://api.github.com/repos/{GITHUB_REPOSITORY}/contents/website/gallery/{name}"
+    r = requests.get(url, headers=github_headers(), timeout=20)
+    if r.status_code == 404:
+        return jsonify(error="ਫੋਟੋ ਨਹੀਂ ਮਿਲੀ।"), 404
+    if not r.ok:
+        return jsonify(error="ਫੋਟੋ ਦੀ ਜਾਣਕਾਰੀ ਨਹੀਂ ਮਿਲੀ।"), 502
+    d = r.json()
+    r = requests.delete(url, headers=github_headers(), json={"message":"Delete AONE gallery photo","sha":d["sha"]}, timeout=20)
+    if not r.ok:
+        return jsonify(error="ਫੋਟੋ Delete ਨਹੀਂ ਹੋਈ।"), 502
+    return jsonify(ok=True)
+
 @app.get("/api/health")
 def health():
     return jsonify(ok=True, app="AONE Refrigeration")

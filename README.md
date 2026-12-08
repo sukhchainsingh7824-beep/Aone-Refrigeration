@@ -31,3 +31,11 @@ Do not commit your real Telegram bot token or admin secrets. This starter is not
 - Start GPS trip tracking only for business journeys. Keep the admin page open during the trip; browser GPS sampling can pause when the phone sleeps or the page is closed, so recorded distance may be incomplete. Confirm fuel entries before using them for final accounts.
 - Each income entry is credited to the partner who received it; each expense entry is assigned to the partner who personally paid it. This is needed for correct settlement calculations.
 - SQLite is suitable for initial testing only. For reliable multi-user live use, configure persistent database storage/backups and HTTPS on the hosting provider.
+
+## Partner access and correcting mistakes
+- The private admin login now asks which partner is signing in: Sukhchain Singh or Hardev Singh.
+- Set two different strong secrets in Render Environment: `SUKHCHAIN_PASSWORD` and `HARDEV_PASSWORD`. Do not use the old shared `ADMIN_PASSWORD` for these new logins.
+- Both partners can see the shared business totals, receipts, expenses, settlement, complaints and entries.
+- A mistaken ledger entry can be deleted from Recent Transactions after a confirmation prompt. Completed trip records can also be deleted after confirmation.
+- The customer booking and complaint-tracking website is the public home page at `/`; partner accounting remains behind `/admin`.
+- No native Android app has been built yet; the mobile-friendly customer website can be opened from a phone browser and added to the home screen.

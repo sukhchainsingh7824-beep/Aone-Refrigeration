@@ -2,7 +2,7 @@ import os
 import requests
 from dotenv import load_dotenv
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, ContextTypes
+from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 
 load_dotenv()
 TOKEN = "".join(os.getenv("TELEGRAM_BOT_TOKEN", "").split())
@@ -61,14 +61,43 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=keyboard
         )
     elif query.data == "track_help":
+        context.user_data["waiting_for_complaint_id"] = True
         await query.message.reply_text(
-            "ਆਪਣੀ Complaint ਦਾ Status ਵੇਖਣ ਲਈ ਇਹ ਕਮਾਂਡ ਭੇਜੋ:\n"
-            "/track AONE-XXXXXXXX"
+            "ਆਪਣੀ Complaint ID ਭੇਜੋ।\n"
+            "ਉਦਾਹਰਨ: AONE-12345678\n\n"
+            "ਵਾਪਸ ਜਾਣ ਲਈ /start ਭੇਜੋ।"
         )
+
+async def send_track_result(message, complaint_id):
+    cid = complaint_id.strip().upper()
+    try:
+        d = api("GET", "/api/bot/track/" + cid)
+        await message.reply_text(
+            f"🔎 AONE REFRIGERATION — Complaint Status\n\n"
+            f"Complaint ID: {d['complaint_id']}\n"
+            f"ਸਰਵਿਸ: {d['service']}\n"
+            f"ਸਟੇਟਸ: {d['status']}\n"
+            f"Technician: {d.get('technician') or 'ਹਾਲੇ ਨਹੀਂ ਲੱਗਿਆ'}"
+        )
+    except Exception:
+        await message.reply_text(
+            "ਇਹ Complaint ID ਨਹੀਂ ਮਿਲੀ। ਕਿਰਪਾ ਕਰਕੇ ID ਦੁਬਾਰਾ ਚੈੱਕ ਕਰਕੇ ਭੇਜੋ।"
+        )
+
+async def track_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("waiting_for_complaint_id"):
+        return
+    cid = update.message.text.strip()
+    if not cid.upper().startswith("AONE-"):
+        await update.message.reply_text("ਕਿਰਪਾ ਕਰਕੇ ਸਹੀ Complaint ID ਭੇਜੋ। ਉਦਾਹਰਨ: AONE-12345678")
+        return
+    context.user_data["waiting_for_complaint_id"] = False
+    await send_track_result(update.message, cid)
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = (
-        "ਗਾਹਕ ਕਮਾਂਡ:\n/track AONE-XXXXXXXX - Complaint ਸਟੇਟਸ\n\n"
+        "ਗਾਹਕ ਲਈ:\n🔎 Complaint Status ਬਟਨ ਦਬਾਓ ਅਤੇ ਆਪਣੀ Complaint ID ਭੇਜੋ।\n"
+        "/track AONE-XXXXXXXX - Complaint ਸਟੇਟਸ\n\n"
         "ਸਿਰਫ਼ ਮਨਜ਼ੂਰਸ਼ੁਦਾ Admin IDs ਲਈ:\n"
         "/latest - ਨਵੀਆਂ 10 Complaints\n"
         "/status ID STATUS - ਸਟੇਟਸ ਬਦਲੋ\n"
@@ -78,16 +107,10 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def track(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
-        await update.message.reply_text("ਵਰਤੋਂ: /track AONE-XXXXXXXX")
+        context.user_data["waiting_for_complaint_id"] = True
+        await update.message.reply_text("ਆਪਣੀ Complaint ID ਭੇਜੋ। ਉਦਾਹਰਨ: AONE-12345678")
         return
-    try:
-        d = api("GET", "/api/bot/track/" + context.args[0].upper())
-        await update.message.reply_text(
-            f"Complaint ID: {d['complaint_id']}\nਸਰਵਿਸ: {d['service']}\n"
-            f"ਸਟੇਟਸ: {d['status']}\nTechnician: {d.get('technician') or 'ਹਾਲੇ ਨਹੀਂ ਲੱਗਿਆ'}"
-        )
-    except Exception as e:
-        await update.message.reply_text(str(e))
+    await send_track_result(update.message, context.args[0])
 
 async def latest(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update):
@@ -147,6 +170,7 @@ def main():
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CallbackQueryHandler(menu_callback))
     app.add_handler(CommandHandler("track", track))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, track_text))
     app.add_handler(CommandHandler("latest", latest))
     app.add_handler(CommandHandler("status", status))
     app.add_handler(CommandHandler("assign", assign))

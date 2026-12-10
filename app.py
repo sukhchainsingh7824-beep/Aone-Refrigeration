@@ -41,6 +41,10 @@ def init_db():
           start_lat REAL, start_lon REAL, end_lat REAL, end_lon REAL,
           distance_km REAL, fuel_cost REAL, status TEXT NOT NULL,
           started_at TEXT NOT NULL, ended_at TEXT)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS ai_leads(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL,
+          service TEXT NOT NULL, address TEXT NOT NULL, details TEXT,
+          status TEXT DEFAULT 'New', created_at TEXT NOT NULL)""")
 
 def admin_required(fn):
     @wraps(fn)

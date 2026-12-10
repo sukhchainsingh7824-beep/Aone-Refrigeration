@@ -79,6 +79,40 @@ def create_booking():
            datetime.now().isoformat(timespec="minutes")))
     return jsonify(ok=True, complaint_id=cid, message="ਬੁਕਿੰਗ ਦਰਜ ਹੋ ਗਈ ਹੈ।"), 201
 
+
+@app.post("/api/ai/chat")
+def ai_chat():
+    d = request.get_json(silent=True) or {}
+    messages = d.get("messages", [])
+    if not isinstance(messages, list) or len(messages) > 20:
+        return jsonify(error="ਗੱਲਬਾਤ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ।"), 400
+    key = os.getenv("AI_API_KEY", "")
+    if key:
+        import requests
+        try:
+            r = requests.post(os.getenv("AI_BASE_URL", "https://api.openai.com/v1/chat/completions"),
+                headers={"Authorization": "Bearer " + key},
+                json={"model": os.getenv("AI_MODEL", "gpt-4o-mini"),
+                "messages": [{"role":"system","content":"ਤੁਸੀਂ AONE Refrigeration ਦੇ ਪੰਜਾਬੀ/ਹਿੰਦੀ/ਅੰਗਰੇਜ਼ੀ ਸੇਵਾ ਸਹਾਇਕ ਹੋ। AC, ਫਰਿੱਜ, ਕਮਰਸ਼ੀਅਲ AC, RO ਅਤੇ ਵਾਸ਼ਿੰਗ ਮਸ਼ੀਨ ਬਾਰੇ ਦੱਸੋ। ਕੀਮਤ ਜਾਂ ਉਪਲਬਧਤਾ ਨਾ ਘੜੋ। ਗਾਹਕ ਨੂੰ ਲੀਡ ਫਾਰਮ ਭਰਨ ਲਈ ਕਹੋ।"}] + messages[-12:]}, timeout=25)
+            r.raise_for_status()
+            return jsonify(reply=r.json()["choices"][0]["message"]["content"])
+        except Exception:
+            app.logger.exception("AONE AI provider error")
+    return jsonify(reply="ਸਤ ਸ੍ਰੀ ਅਕਾਲ ਜੀ! ਮੈਂ AONE Refrigeration ਸਹਾਇਕ ਹਾਂ। AC, ਫਰਿੱਜ, ਕਮਰਸ਼ੀਅਲ AC, RO ਜਾਂ ਵਾਸ਼ਿੰਗ ਮਸ਼ੀਨ ਦੀ ਸੇਵਾ ਬਾਰੇ ਦੱਸੋ। ਬੁਕਿੰਗ ਲਈ ਹੇਠਾਂ ਫਾਰਮ ਭਰੋ।")
+
+@app.post("/api/ai/leads")
+def create_ai_lead():
+    d = request.get_json(silent=True) or {}
+    fields = {k: str(d.get(k, "")).strip() for k in ("name", "phone", "service", "address")}
+    if any(not fields[k] for k in fields):
+        return jsonify(error="ਨਾਮ, ਮੋਬਾਈਲ, ਸੇਵਾ ਅਤੇ ਪਤਾ ਭਰੋ।"), 400
+    if len(fields["phone"]) < 8 or len(fields["phone"]) > 20:
+        return jsonify(error="ਮੋਬਾਈਲ ਨੰਬਰ ਠੀਕ ਭਰੋ।"), 400
+    with db() as c:
+        cur = c.execute("INSERT INTO ai_leads(name,phone,service,address,details,created_at) VALUES(?,?,?,?,?,?)",
+            (fields["name"], fields["phone"], fields["service"], fields["address"], str(d.get("details",""))[:1000], datetime.now().isoformat(timespec="minutes")))
+    return jsonify(ok=True, lead_id=cur.lastrowid, message="ਧੰਨਵਾਦ ਜੀ! ਤੁਹਾਡੀ ਬੇਨਤੀ AONE ਟੀਮ ਨੂੰ ਭੇਜ ਦਿੱਤੀ ਗਈ ਹੈ।"), 201
+
 @app.get("/api/track/<complaint_id>")
 def track(complaint_id):
     with db() as c:

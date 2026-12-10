@@ -151,6 +151,7 @@ def admin_summary():
         rows = c.execute("SELECT kind, partner, SUM(amount) total FROM ledger GROUP BY kind,partner").fetchall()
         trips = c.execute("SELECT partner, SUM(fuel_cost) fuel, SUM(distance_km) km FROM trips WHERE status='done' GROUP BY partner").fetchall()
         complaints = c.execute("SELECT complaint_id,name,phone,address,service,details,technician,status,created_at FROM bookings ORDER BY id DESC LIMIT 100").fetchall()
+        ai_leads = c.execute("SELECT id,name,phone,service,address,details,status,created_at FROM ai_leads ORDER BY id DESC LIMIT 100").fetchall()
         active = c.execute("SELECT id,partner,started_at FROM trips WHERE status='active'").fetchall()
     receipts = {PARTNER_1:0.0,PARTNER_2:0.0}
     expenses = {PARTNER_1:0.0,PARTNER_2:0.0}
@@ -179,7 +180,7 @@ def admin_summary():
       settlement_partner1=round(settle1,2),
       settlement_text=(PARTNER_2 + " → " + PARTNER_1 if settle1 > 0.005 else (PARTNER_1 + " → " + PARTNER_2 if settle1 < -0.005 else "ਹਿਸਾਬ ਬਰਾਬਰ ਹੈ")),
       fuel_price=FUEL_PRICE, mileage=BIKE_MILEAGE, per_km=round(FUEL_PRICE/BIKE_MILEAGE,2),
-      complaints=[dict(x) for x in complaints], ledger=[dict(x) for x in ledger],
+      complaints=[dict(x) for x in complaints], ai_leads=[dict(x) for x in ai_leads], ledger=[dict(x) for x in ledger],
       trips=[dict(x) for x in trip_history], active_trips=[dict(x) for x in active],
       shares={PARTNER_1:SHARE_1,PARTNER_2:SHARE_2})
 
@@ -246,6 +247,19 @@ def trip_stop():
         c.execute("UPDATE trips SET end_lat=?,end_lon=?,distance_km=?,fuel_cost=?,status='done',ended_at=? WHERE id=?",
           (d.get("lat"),d.get("lon"),distance,cost,datetime.now().isoformat(timespec="minutes"),row["id"]))
     return jsonify(ok=True,distance_km=distance,fuel_cost=cost)
+
+@app.post("/api/admin/ai-lead/update")
+@admin_required
+def update_ai_lead():
+    d = request.get_json(silent=True) or {}
+    status = str(d.get("status", "New"))
+    if status not in ("New", "Contacted", "Converted", "Closed"):
+        return jsonify(error="ਸਟੇਟਸ ਠੀਕ ਨਹੀਂ।"), 400
+    with db() as c:
+        cur = c.execute("UPDATE ai_leads SET status=? WHERE id=?", (status, int(d.get("id", 0))))
+    if not cur.rowcount:
+        return jsonify(error="ਲੀਡ ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(ok=True)
 
 @app.post("/api/admin/complaint/update")
 @admin_required

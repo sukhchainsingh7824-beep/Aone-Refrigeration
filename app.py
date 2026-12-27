@@ -45,6 +45,12 @@ def init_db():
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL,
           service TEXT NOT NULL, address TEXT NOT NULL, details TEXT,
           status TEXT DEFAULT 'New', created_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS certificates(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, certificate_id TEXT UNIQUE NOT NULL,
+          student_name TEXT NOT NULL, father_name TEXT, course TEXT NOT NULL,
+          start_date TEXT NOT NULL, end_date TEXT NOT NULL, issue_date TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Valid', notes TEXT, created_by TEXT,
+          created_at TEXT NOT NULL)""")
 
 def admin_required(fn):
     @wraps(fn)
@@ -61,6 +67,10 @@ def home():
 @app.get("/admin")
 def admin_page():
     return send_from_directory("website", "admin.html")
+
+@app.get("/certificate/<certificate_id>")
+def certificate_page(certificate_id):
+    return send_from_directory("website", "certificate.html")
 
 @app.post("/api/bookings")
 def create_booking():
@@ -393,6 +403,63 @@ def delete_gallery_image(filename):
     if not r.ok:
         return jsonify(error="ਫੋਟੋ Delete ਨਹੀਂ ਹੋਈ।"), 502
     return jsonify(ok=True)
+
+@app.post("/api/admin/certificates")
+@admin_required
+def create_certificate():
+    d = request.get_json(silent=True) or {}
+    student = str(d.get("student_name", "")).strip()
+    father = str(d.get("father_name", "")).strip()
+    course = str(d.get("course", "")).strip()
+    start_date = str(d.get("start_date", "")).strip()
+    end_date = str(d.get("end_date", "")).strip()
+    issue_date = str(d.get("issue_date", "")).strip()
+    notes = str(d.get("notes", "")).strip()[:1000]
+    if not all((student, course, start_date, end_date, issue_date)):
+        return jsonify(error="ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ, ਕੋਰਸ ਅਤੇ ਸਾਰੀਆਂ ਤਾਰੀਖਾਂ ਭਰੋ।"), 400
+    try:
+        start = datetime.strptime(start_date, "%Y-%m-%d").date()
+        end = datetime.strptime(end_date, "%Y-%m-%d").date()
+        issued = datetime.strptime(issue_date, "%Y-%m-%d").date()
+        if end < start or issued < end:
+            return jsonify(error="ਤਾਰੀਖਾਂ ਦਾ ਕ੍ਰਮ ਠੀਕ ਨਹੀਂ ਹੈ।"), 400
+    except ValueError:
+        return jsonify(error="ਤਾਰੀਖਾਂ ਠੀਕ ਫਾਰਮੈਟ ਵਿੱਚ ਨਹੀਂ ਹਨ।"), 400
+    certificate_id = "AONE-CERT-" + issued.strftime("%Y") + "-" + uuid.uuid4().hex[:6].upper()
+    with db() as c:
+        c.execute("""INSERT INTO certificates(certificate_id,student_name,father_name,course,start_date,end_date,issue_date,notes,created_by,created_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?)""",
+          (certificate_id, student, father, course, start_date, end_date, issue_date, notes, session.get("partner", ""), datetime.now().isoformat(timespec="minutes")))
+    return jsonify(ok=True, certificate_id=certificate_id, verify_url=request.host_url.rstrip("/") + "/certificate/" + certificate_id), 201
+
+
+@app.get("/api/admin/certificates")
+@admin_required
+def list_certificates():
+    with db() as c:
+        rows = c.execute("SELECT certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status,created_at FROM certificates ORDER BY id DESC LIMIT 300").fetchall()
+    return jsonify(certificates=[dict(x) for x in rows])
+
+
+@app.post("/api/admin/certificates/<certificate_id>/revoke")
+@admin_required
+def revoke_certificate(certificate_id):
+    with db() as c:
+        cur = c.execute("UPDATE certificates SET status='Revoked' WHERE certificate_id=? AND status='Valid'", (certificate_id.upper(),))
+        if not cur.rowcount:
+            return jsonify(error="Valid ਸਰਟੀਫਿਕੇਟ ਨਹੀਂ ਮਿਲਿਆ।"), 404
+    return jsonify(ok=True, status="Revoked")
+
+
+@app.get("/api/certificates/verify/<certificate_id>")
+def verify_certificate(certificate_id):
+    with db() as c:
+        row = c.execute("""SELECT certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status
+          FROM certificates WHERE certificate_id=?""", (certificate_id.upper(),)).fetchone()
+    if not row:
+        return jsonify(valid=False, error="ਇਹ Certificate ID ਨਹੀਂ ਮਿਲੀ।"), 404
+    return jsonify(valid=(row["status"] == "Valid"), certificate=dict(row))
+
 
 @app.get("/api/health")
 def health():

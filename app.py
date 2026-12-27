@@ -11,7 +11,7 @@ app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "change-this-before-dep
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE", "0") == "1"
-DB = os.path.join(ROOT, "aone.db")
+DB = os.getenv("DATABASE_PATH", os.path.join(ROOT, "aone.db"))
 FUEL_PRICE = float(os.getenv("PETROL_PRICE", "106"))
 BIKE_MILEAGE = float(os.getenv("BIKE_MILEAGE", "50"))
 SHARE_1 = float(os.getenv("PARTNER_1_SHARE", "50"))

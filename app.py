@@ -404,6 +404,25 @@ def delete_gallery_image(filename):
         return jsonify(error="ਫੋਟੋ Delete ਨਹੀਂ ਹੋਈ।"), 502
     return jsonify(ok=True)
 
+def supabase_request(method, path, **kwargs):
+    import requests
+    base = os.getenv("SUPABASE_URL", "").rstrip("/")
+    key = os.getenv("SUPABASE_SECRET_KEY", "")
+    if not base or not key:
+        raise RuntimeError("SUPABASE_URL ਅਤੇ SUPABASE_SECRET_KEY Render Environment ਵਿੱਚ ਸੈੱਟ ਕਰੋ।")
+    headers = {
+        "apikey": key,
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+    }
+    headers.update(kwargs.pop("headers", {}))
+    response = requests.request(method, base + "/rest/v1/" + path,
+                                headers=headers, timeout=20, **kwargs)
+    if not response.ok:
+        app.logger.error("Supabase request failed: %s %s", response.status_code, response.text[:500])
+        raise RuntimeError("Supabase Database request ਫੇਲ੍ਹ ਹੋਈ। Render Logs ਚੈੱਕ ਕਰੋ।")
+    return response
+
 @app.post("/api/admin/certificates")
 @admin_required
 def create_certificate():
@@ -426,39 +445,57 @@ def create_certificate():
     except ValueError:
         return jsonify(error="ਤਾਰੀਖਾਂ ਠੀਕ ਫਾਰਮੈਟ ਵਿੱਚ ਨਹੀਂ ਹਨ।"), 400
     certificate_id = "AONE-CERT-" + issued.strftime("%Y") + "-" + uuid.uuid4().hex[:6].upper()
-    with db() as c:
-        c.execute("""INSERT INTO certificates(certificate_id,student_name,father_name,course,start_date,end_date,issue_date,notes,created_by,created_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?)""",
-          (certificate_id, student, father, course, start_date, end_date, issue_date, notes, session.get("partner", ""), datetime.now().isoformat(timespec="minutes")))
-    return jsonify(ok=True, certificate_id=certificate_id, verify_url=request.host_url.rstrip("/") + "/certificate/" + certificate_id), 201
-
+    payload = {
+        "certificate_id": certificate_id, "student_name": student,
+        "father_name": father or None, "course": course,
+        "start_date": start_date, "end_date": end_date, "issue_date": issue_date,
+        "notes": notes or None, "created_by": session.get("partner", "")
+    }
+    try:
+        supabase_request("POST", "certificates", json=payload,
+                         headers={"Prefer": "return=minimal"})
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
+    return jsonify(ok=True, certificate_id=certificate_id,
+                   verify_url=request.host_url.rstrip("/") + "/certificate/" + certificate_id), 201
 
 @app.get("/api/admin/certificates")
 @admin_required
 def list_certificates():
-    with db() as c:
-        rows = c.execute("SELECT certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status,created_at FROM certificates ORDER BY id DESC LIMIT 300").fetchall()
-    return jsonify(certificates=[dict(x) for x in rows])
-
+    try:
+        r = supabase_request("GET", "certificates",
+            params={"select":"certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status,created_at",
+                    "order":"created_at.desc", "limit":"300"})
+        return jsonify(certificates=r.json())
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
 
 @app.post("/api/admin/certificates/<certificate_id>/revoke")
 @admin_required
 def revoke_certificate(certificate_id):
-    with db() as c:
-        cur = c.execute("UPDATE certificates SET status='Revoked' WHERE certificate_id=? AND status='Valid'", (certificate_id.upper(),))
-        if not cur.rowcount:
+    try:
+        r = supabase_request("PATCH", "certificates",
+            params={"certificate_id":"eq." + certificate_id.upper(), "status":"eq.Valid"},
+            json={"status":"Revoked"}, headers={"Prefer":"return=representation"})
+        if not r.json():
             return jsonify(error="Valid ਸਰਟੀਫਿਕੇਟ ਨਹੀਂ ਮਿਲਿਆ।"), 404
-    return jsonify(ok=True, status="Revoked")
-
+        return jsonify(ok=True, status="Revoked")
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
 
 @app.get("/api/certificates/verify/<certificate_id>")
 def verify_certificate(certificate_id):
-    with db() as c:
-        row = c.execute("""SELECT certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status
-          FROM certificates WHERE certificate_id=?""", (certificate_id.upper(),)).fetchone()
-    if not row:
-        return jsonify(valid=False, error="ਇਹ Certificate ID ਨਹੀਂ ਮਿਲੀ।"), 404
-    return jsonify(valid=(row["status"] == "Valid"), certificate=dict(row))
+    try:
+        r = supabase_request("GET", "certificates",
+            params={"select":"certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status",
+                    "certificate_id":"eq." + certificate_id.upper(), "limit":"1"})
+        rows = r.json()
+        if not rows:
+            return jsonify(valid=False, error="ਇਹ Certificate ID ਨਹੀਂ ਮਿਲੀ।"), 404
+        row = rows[0]
+        return jsonify(valid=(row["status"] == "Valid"), certificate=row)
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
 
 
 @app.get("/api/health")

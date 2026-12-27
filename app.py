@@ -11,7 +11,7 @@ app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY", "change-this-before-dep
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE", "0") == "1"
-DB = os.path.join(ROOT, "aone.db")
+DB = os.getenv("DATABASE_PATH", os.path.join(ROOT, "aone.db"))
 FUEL_PRICE = float(os.getenv("PETROL_PRICE", "106"))
 BIKE_MILEAGE = float(os.getenv("BIKE_MILEAGE", "50"))
 SHARE_1 = float(os.getenv("PARTNER_1_SHARE", "50"))
@@ -45,6 +45,12 @@ def init_db():
           id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL,
           service TEXT NOT NULL, address TEXT NOT NULL, details TEXT,
           status TEXT DEFAULT 'New', created_at TEXT NOT NULL)""")
+        c.execute("""CREATE TABLE IF NOT EXISTS certificates(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, certificate_id TEXT UNIQUE NOT NULL,
+          student_name TEXT NOT NULL, father_name TEXT, course TEXT NOT NULL,
+          start_date TEXT NOT NULL, end_date TEXT NOT NULL, issue_date TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Valid', notes TEXT, created_by TEXT,
+          created_at TEXT NOT NULL)""")
 
 def admin_required(fn):
     @wraps(fn)
@@ -61,6 +67,10 @@ def home():
 @app.get("/admin")
 def admin_page():
     return send_from_directory("website", "admin.html")
+
+@app.get("/certificate/<certificate_id>")
+def certificate_page(certificate_id):
+    return send_from_directory("website", "certificate.html")
 
 @app.post("/api/bookings")
 def create_booking():
@@ -393,6 +403,100 @@ def delete_gallery_image(filename):
     if not r.ok:
         return jsonify(error="ਫੋਟੋ Delete ਨਹੀਂ ਹੋਈ।"), 502
     return jsonify(ok=True)
+
+def supabase_request(method, path, **kwargs):
+    import requests
+    base = os.getenv("SUPABASE_URL", "").rstrip("/")
+    key = os.getenv("SUPABASE_SECRET_KEY", "")
+    if not base or not key:
+        raise RuntimeError("SUPABASE_URL ਅਤੇ SUPABASE_SECRET_KEY Render Environment ਵਿੱਚ ਸੈੱਟ ਕਰੋ।")
+    headers = {
+        "apikey": key,
+        "Authorization": "Bearer " + key,
+        "Content-Type": "application/json",
+    }
+    headers.update(kwargs.pop("headers", {}))
+    response = requests.request(method, base + "/rest/v1/" + path,
+                                headers=headers, timeout=20, **kwargs)
+    if not response.ok:
+        app.logger.error("Supabase request failed: %s %s", response.status_code, response.text[:500])
+        raise RuntimeError("Supabase Database request ਫੇਲ੍ਹ ਹੋਈ। Render Logs ਚੈੱਕ ਕਰੋ।")
+    return response
+
+@app.post("/api/admin/certificates")
+@admin_required
+def create_certificate():
+    d = request.get_json(silent=True) or {}
+    student = str(d.get("student_name", "")).strip()
+    father = str(d.get("father_name", "")).strip()
+    course = str(d.get("course", "")).strip()
+    start_date = str(d.get("start_date", "")).strip()
+    end_date = str(d.get("end_date", "")).strip()
+    issue_date = str(d.get("issue_date", "")).strip()
+    notes = str(d.get("notes", "")).strip()[:1000]
+    if not all((student, course, start_date, end_date, issue_date)):
+        return jsonify(error="ਵਿਦਿਆਰਥੀ ਦਾ ਨਾਮ, ਕੋਰਸ ਅਤੇ ਸਾਰੀਆਂ ਤਾਰੀਖਾਂ ਭਰੋ।"), 400
+    try:
+        start = datetime.strptime(start_date, "%Y-%m-%d").date()
+        end = datetime.strptime(end_date, "%Y-%m-%d").date()
+        issued = datetime.strptime(issue_date, "%Y-%m-%d").date()
+        if end < start or issued < end:
+            return jsonify(error="ਤਾਰੀਖਾਂ ਦਾ ਕ੍ਰਮ ਠੀਕ ਨਹੀਂ ਹੈ।"), 400
+    except ValueError:
+        return jsonify(error="ਤਾਰੀਖਾਂ ਠੀਕ ਫਾਰਮੈਟ ਵਿੱਚ ਨਹੀਂ ਹਨ।"), 400
+    certificate_id = "AONE-CERT-" + issued.strftime("%Y") + "-" + uuid.uuid4().hex[:6].upper()
+    payload = {
+        "certificate_id": certificate_id, "student_name": student,
+        "father_name": father or None, "course": course,
+        "start_date": start_date, "end_date": end_date, "issue_date": issue_date,
+        "notes": notes or None, "created_by": session.get("partner", "")
+    }
+    try:
+        supabase_request("POST", "certificates", json=payload,
+                         headers={"Prefer": "return=minimal"})
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
+    return jsonify(ok=True, certificate_id=certificate_id,
+                   verify_url=request.host_url.rstrip("/") + "/certificate/" + certificate_id), 201
+
+@app.get("/api/admin/certificates")
+@admin_required
+def list_certificates():
+    try:
+        r = supabase_request("GET", "certificates",
+            params={"select":"certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status,created_at",
+                    "order":"created_at.desc", "limit":"300"})
+        return jsonify(certificates=r.json())
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
+
+@app.post("/api/admin/certificates/<certificate_id>/revoke")
+@admin_required
+def revoke_certificate(certificate_id):
+    try:
+        r = supabase_request("PATCH", "certificates",
+            params={"certificate_id":"eq." + certificate_id.upper(), "status":"eq.Valid"},
+            json={"status":"Revoked"}, headers={"Prefer":"return=representation"})
+        if not r.json():
+            return jsonify(error="Valid ਸਰਟੀਫਿਕੇਟ ਨਹੀਂ ਮਿਲਿਆ।"), 404
+        return jsonify(ok=True, status="Revoked")
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
+
+@app.get("/api/certificates/verify/<certificate_id>")
+def verify_certificate(certificate_id):
+    try:
+        r = supabase_request("GET", "certificates",
+            params={"select":"certificate_id,student_name,father_name,course,start_date,end_date,issue_date,status",
+                    "certificate_id":"eq." + certificate_id.upper(), "limit":"1"})
+        rows = r.json()
+        if not rows:
+            return jsonify(valid=False, error="ਇਹ Certificate ID ਨਹੀਂ ਮਿਲੀ।"), 404
+        row = rows[0]
+        return jsonify(valid=(row["status"] == "Valid"), certificate=row)
+    except Exception as exc:
+        return jsonify(error=str(exc)), 503
+
 
 @app.get("/api/health")
 def health():

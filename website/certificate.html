@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pa">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>AONE Refrigeration | Certificate Verification</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef5fb;color:#142f4b;font:16px/1.6 system-ui,"Noto Sans Gurmukhi",Arial,sans-serif}.wrap{max-width:900px;margin:28px auto;padding:16px}.paper{background:white;border:7px double #d5a62d;box-shadow:0 12px 35px #1234;padding:34px;text-align:center;position:relative}.brand{font-size:30px;font-weight:900;color:#075a9d}.brand span{color:#d71920}.tag{color:#56718a;font-weight:700}.title{margin:28px 0 12px;background:#073c70;color:white;padding:13px;font-size:clamp(25px,5vw,40px);font-family:Georgia,serif}.body{font-family:Georgia,serif;font-size:20px;margin:22px 0}.student{font-size:30px;color:#c91d22;font-weight:800;border-bottom:1px solid #789;padding:4px 18px;display:inline-block}.details{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;text-align:left;margin:22px auto;max-width:650px}.detail{background:#f2f8fd;border:1px solid #d7e6f2;border-radius:10px;padding:12px}.detail small{display:block;color:#5e7890}.status{display:inline-block;padding:7px 16px;border-radius:30px;background:#e4f8ee;color:#087b48;font-weight:900}.status.bad{background:#ffe8e8;color:#b42318}.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:18px}.btn{border:0;border-radius:8px;background:#086eb4;color:white;padding:11px 18px;font-weight:800;cursor:pointer;text-decoration:none}.qr{margin:18px auto 4px;width:130px;height:130px}.foot{font-size:12px;color:#617b90;margin-top:25px}.error{padding:30px;background:#fff;border-radius:12px;text-align:center}@media(max-width:600px){.paper{padding:18px}.details{grid-template-columns:1fr}.body{font-size:17px}}
+@media print{body{background:white}.wrap{margin:0;padding:0;max-width:none}.paper{box-shadow:none;min-height:95vh}.actions{display:none}}
+</style></head>
+<body><main class="wrap"><section class="paper" id="certificate">
+<div class="brand">AONE <span>REFRIGERATION</span></div><div class="tag">AC · REFRIGERATION · HVAC SERVICES</div>
+<h1 class="title">CERTIFICATE VERIFICATION</h1>
+<div id="result">ਸਰਟੀਫਿਕੇਟ ਦੀ ਜਾਣਕਾਰੀ ਲੋਡ ਹੋ ਰਹੀ ਹੈ...</div>
+<div class="foot">ਇਹ ਸਰਟੀਫਿਕੇਟ AONE REFRIGERATION ਵੱਲੋਂ ਜਾਰੀ ਕੀਤਾ ਗਿਆ ਹੈ। ਇਹ ਆਪਣੇ ਆਪ ਵਿੱਚ ESSCI ਜਾਂ ਕਿਸੇ ਸਰਕਾਰੀ ਸਰਟੀਫਿਕੇਸ਼ਨ ਦੀ ਮਾਨਤਾ ਨਹੀਂ ਦਿੰਦਾ।</div>
+</section><div class="actions"><button class="btn" onclick="window.print()">Print / Save PDF</button><a class="btn" href="/">AONE Website</a></div></main>
+<script>
+const id=decodeURIComponent(location.pathname.split('/').filter(Boolean).pop()||'');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+(async()=>{const root=document.getElementById('result');try{const r=await fetch('/api/certificates/verify/'+encodeURIComponent(id));const d=await r.json();if(!r.ok)throw Error(d.error||'Certificate not found');const c=d.certificate;const valid=c.status==='Valid';const verify=location.href;root.innerHTML='<div class="body">This is to certify that</div><div class="student">'+esc(c.student_name)+'</div>'+(c.father_name?'<p>S/o / D/o '+esc(c.father_name)+'</p>':'')+'<p>has completed / worked in</p><h2>'+esc(c.course)+'</h2><div class="details"><div class="detail"><small>Certificate ID</small><b>'+esc(c.certificate_id)+'</b></div><div class="detail"><small>Verification Status</small><span class="status '+(valid?'':'bad')+'">'+(valid?'VALID':'REVOKED')+'</span></div><div class="detail"><small>Training / Experience Period</small><b>'+esc(c.start_date)+' to '+esc(c.end_date)+'</b></div><div class="detail"><small>Issue Date</small><b>'+esc(c.issue_date)+'</b></div></div><p>Issued by <b>AONE REFRIGERATION</b></p><img class="qr" alt="Certificate verification QR code" src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data='+encodeURIComponent(verify)+'"><div><small>Scan QR code to verify this certificate online.</small></div><p style="margin-top:25px"><b>Sukhchain Singh</b><br>Proprietor / Authorized Signatory</p>';}catch(e){root.innerHTML='<div class="error"><h2>Certificate Not Found</h2><p>'+esc(e.message)+'</p></div>'}})();
+</script></body></html>
